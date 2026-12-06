@@ -291,6 +291,8 @@ public:
         realTime_ = 0.0;
         scoreTime_ = 0.0;
         scoreDur_ = 0.0f;
+        scorePosPublished_.store(0.0f, std::memory_order_relaxed);
+        scoreDurPublished_.store(0.0f, std::memory_order_relaxed);
         scanDir_ = 1;
         lastScoreIndex_ = -1;
         lastScanPos_ = 0.0f;
@@ -558,11 +560,8 @@ public:
     int userScorePxPerMm() const { return userPxPerMm_; }
     uint8_t* userScoreData() { return userData_.empty() ? nullptr : userData_.data(); }
     const uint8_t* userScoreData() const { return userData_.empty() ? nullptr : userData_.data(); }
-    float scorePosition01() const
-    {
-        return scoreDur_ > 0.0f ? (float)(scoreTime_ / (double)scoreDur_) : 0.0f;
-    }
-    float scoreDuration() const { return scoreDur_; }
+    float scorePosition01() const { return scorePosPublished_.load(std::memory_order_relaxed); }
+    float scoreDuration() const { return scoreDurPublished_.load(std::memory_order_relaxed); }
 
     // Called by the UI test gate (a parameter, not MIDI).
     void setTestVoice(bool on, int note)
@@ -618,6 +617,10 @@ private:
             scoreDur_ = scores_[index].duration;
         else
             scoreDur_ = userWidth_ > 0 ? (float)userWidth_ / ((float)userPxPerMm_ * 24.0f) : 0.0f;
+
+        scoreDurPublished_.store(scoreDur_, std::memory_order_relaxed);
+        scorePosPublished_.store(scoreDur_ > 0.0f ? (float)(scoreTime_ / (double)scoreDur_) : 0.0f,
+                                 std::memory_order_relaxed);
     }
 
     void updateControl()
@@ -661,6 +664,11 @@ private:
                 scoreTime_ = (double)clamp((float)scoreTime_, 0.0f, scoreDur_);
             }
         }
+
+        scorePosPublished_.store(scoreDur_ > 0.0f
+                                     ? clamp((float)(scoreTime_ / (double)scoreDur_), 0.0f, 1.0f)
+                                     : 0.0f,
+                                 std::memory_order_relaxed);
 
         applyEdits();
         for (int n = 0; n < kTracks; ++n) target_[n] = 0.0f;
@@ -1336,6 +1344,8 @@ private:
     double realTime_ = 0.0;
     double scoreTime_ = 0.0;
     float scoreDur_ = 0.0f;
+    std::atomic<float> scorePosPublished_ { 0.0f };
+    std::atomic<float> scoreDurPublished_ { 0.0f };
     int scanDir_ = 1;
     int lastScoreIndex_ = -1;
     float lastScanPos_ = 0.0f;

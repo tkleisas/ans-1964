@@ -70,7 +70,7 @@ DESKTOP="$SDK_DIR/plugins/$PLUGIN_NAME/build/desktop/$PLUGIN_NAME"
 rm -rf "$ROOT/dist/desktop-VST2"
 cp -a "$DESKTOP" "$ROOT/dist/desktop-VST2"
 cp "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$ROOT/dist/"
-( cd "$ROOT/dist" && rm -f ans-1964-1.1.2-linux-vst2.zip && zip -qr ans-1964-1.1.2-linux-vst2.zip desktop-VST2 LICENSE NOTICE.md )
+( cd "$ROOT/dist" && rm -f ans-1964-1.1.3-linux-vst2.zip && zip -qr ans-1964-1.1.3-linux-vst2.zip desktop-VST2 LICENSE NOTICE.md )
 
 if [ "${SKIP_VST3:-0}" != "1" ]; then
     if [ ! -f "$ROOT/third_party/JUCE/CMakeLists.txt" ]; then
@@ -92,7 +92,7 @@ if [ "${SKIP_VST3:-0}" != "1" ]; then
     fi
     rm -rf "$ROOT/dist/$PLUGIN_NAME.vst3"
     cp -a "$VST3_BUNDLE" "$ROOT/dist/"
-    ( cd "$ROOT/dist" && rm -f ans-1964-1.1.2-linux-vst3.zip && zip -qr ans-1964-1.1.2-linux-vst3.zip "$PLUGIN_NAME.vst3" LICENSE NOTICE.md )
+    ( cd "$ROOT/dist" && rm -f ans-1964-1.1.3-linux-vst3.zip && zip -qr ans-1964-1.1.3-linux-vst3.zip "$PLUGIN_NAME.vst3" LICENSE NOTICE.md )
 fi
 
 echo

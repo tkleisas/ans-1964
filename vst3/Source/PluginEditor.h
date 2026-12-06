@@ -33,6 +33,7 @@ public:
     void setBrushHarmonics(int v) { currentHarmonics = juce::jlimit(1, 16, v); }
 
     void setStatus(const juce::String& text);
+    void seekToScanPosition(float position01);
     void refreshCanvasFromProcessor();
     void fitCanvas();
     void setCanvasZoom(float newZoom);
@@ -67,6 +68,7 @@ private:
     juce::TextButton fitButton { "Fit" };
     juce::Label titleLabel;
     juce::Label statusLabel;
+    juce::Label scanLabel;
     juce::Label toolLabel;
 
     std::unique_ptr<ANS1964ScoreCanvas> canvas;
@@ -88,6 +90,8 @@ private:
     float previewDirection = 1.0f;
     bool wasRunning = false;
     bool lastBackward = false;
+    float lastScanParam = -1.0f;
+    juce::uint64 lastProcessBlockCount = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ANS1964AudioProcessorEditor)
 };

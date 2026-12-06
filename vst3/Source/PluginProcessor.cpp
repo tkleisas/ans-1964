@@ -162,6 +162,16 @@ void ANS1964AudioProcessor::processBlock(juce::AudioBuffer<float>& buffer,
             engine_.allNotesOff();
     }
     if (pos < n) render(pos, n - pos);
+    processBlockCounter_.fetch_add(1, std::memory_order_relaxed);
+}
+
+void ANS1964AudioProcessor::seekToScanPosition(float position01)
+{
+    auto* param = apvts_.getParameter(ansvst::pid::scanPos);
+    if (param == nullptr) return;
+
+    const auto value = juce::jlimit(0.0f, 1.0f, position01) * 100.0f;
+    param->setValueNotifyingHost(param->convertTo0to1(value));
 }
 
 juce::AudioProcessorEditor* ANS1964AudioProcessor::createEditor()
@@ -344,6 +354,13 @@ void ANS1964AudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 void ANS1964AudioProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
     if (data == nullptr || sizeInBytes < 24) return;
+
+    // YAWN's isolated editor sends the full state periodically. While the
+    // transport is running, do not let its stale Scan Pos snap the engine back
+    // to the Run-start position; a real seek arrives separately as a PARAM.
+    const bool wasRunning = apvts_.getRawParameterValue(ansvst::pid::run)->load() > 0.5f;
+    const float actualScan = engine_.scorePosition01();
+
     juce::MemoryInputStream in(data, (size_t)sizeInBytes, false);
     if (in.readInt() != 0x414E5332) return;
     if (in.readInt() != 2) return;
@@ -358,7 +375,17 @@ void ANS1964AudioProcessor::setStateInformation(const void* data, int sizeInByte
         if (in.read(xmlBlock.getData(), (size_t)xmlLen) != xmlLen) return;
         juce::String xml((const char*)xmlBlock.getData(), (size_t)xmlLen);
         auto tree = juce::ValueTree::fromXml(xml);
-        if (tree.isValid()) apvts_.replaceState(tree);
+        if (tree.isValid())
+        {
+            apvts_.replaceState(tree);
+
+            const bool nowRunning = apvts_.getRawParameterValue(ansvst::pid::run)->load() > 0.5f;
+            if (wasRunning && nowRunning)
+            {
+                if (auto* p = apvts_.getParameter(ansvst::pid::scanPos))
+                    p->setValueNotifyingHost(p->convertTo0to1(actualScan * 100.0f));
+            }
+        }
     }
 
     if (in.getNumBytesRemaining() < 4) return;

@@ -81,8 +81,11 @@ later, reapply `yawn-state-sync.patch` (or merge the three changes).
 - Time runs left → right; pitch runs low (bottom) → high (top).
 - One row = one 1/72-octave track; horizontal lines mark channel boundaries, brighter
   lines mark octaves.
-- Left drag draws, right drag erases. The **Harmonic** tool draws a coder-style harmonic
+- Left drag draws; right drag erases. The **Harmonic** tool draws a coder-style harmonic
   stack at the cursor.
+- A short right-click (without dragging) sets the scan position exactly at the clicked
+  column. The playhead, the **Scan Pos** slider and the bottom scan readout all follow
+  the same normalized score position.
 - `Brush Lvl`, `Brush Wd`, `Edit Harm` control the brush.
 - The bundled demo score is loaded on first use; the canvas edits the `User Score`
   buffer. Select **User Score** in the Score combo to hear the canvas.
@@ -96,6 +99,8 @@ later, reapply `yawn-state-sync.patch` (or merge the three changes).
 **EDIT tab**
 - Score selection, `Use User Score`, `Run`, `Backward`, `Loop`
   (One-shot/Loop/Ping-Pong), `Speed`, `Scan Pos`, `Score Level`, `Volume`.
+  `Scan Pos` follows the live scan position; drag it or type an exact percentage to
+  seek. The bottom bar shows the same position in percent and seconds.
 - Tool selection and brush controls.
 
 **PARAMS tab**
@@ -117,6 +122,10 @@ normal JUCE file chooser is used.
 - MIDI notes play the 16-harmonic coder, exactly as on the MPC.
 - `Run` starts the score scanner; `Backward` and `Ping-Pong` are available. `Run` and
   `Backward` are latching toggles.
+- In a normal in-process VST3 host the playhead is read directly from the audio engine.
+  YAWN's editor runs in a separate process without an audio callback, so there it
+  advances from the transport state and writes the exact position back to `Scan Pos`
+  when `Run` stops.
 - The VST3 score and the MPC user score are separate: use `Save` here and the MPC
   `Content/Scores`/desktop editor workflow there if you want to share a score.
 

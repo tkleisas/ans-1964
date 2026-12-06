@@ -158,8 +158,10 @@ public:
 
         if (playhead >= 0.0f && playhead <= (float)width)
         {
+            const int x = juce::jlimit(0, std::max(0, getWidth() - 1),
+                                       (int)std::lround(playhead * z));
             g.setColour(juce::Colour(0xfffff3cc));
-            g.drawVerticalLine((int)std::lround(playhead * z), 0.0f, (float)getHeight());
+            g.drawVerticalLine(x, 0.0f, (float)getHeight());
         }
 
         g.setColour(juce::Colour(0xff3a3327));
@@ -169,9 +171,20 @@ public:
     void mouseDown(const juce::MouseEvent& e) override
     {
         if (width <= 0 || score.empty()) return;
+
+        if (e.mods.isRightButtonDown())
+        {
+            const auto [col, track] = mapMouse(e);
+            rightSeekPending = true;
+            rightStartCol = col;
+            rightStartTrack = track;
+            return;
+        }
+
+        rightSeekPending = false;
         pushUndo();
         dragging = true;
-        eraseDrag = e.mods.isRightButtonDown() || owner.tool() == ANS1964AudioProcessorEditor::Tool::Erase;
+        eraseDrag = owner.tool() == ANS1964AudioProcessorEditor::Tool::Erase;
         lastCol = -1;
         lastTrack = 0.0f;
         const auto [col, track] = mapMouse(e);
@@ -181,28 +194,48 @@ public:
 
     void mouseDrag(const juce::MouseEvent& e) override
     {
-        if (!dragging) return;
-        const auto [col, track] = mapMouse(e);
-        const int fromCol = lastCol;
-        const float fromTrack = lastTrack;
-        if (fromCol < 0)
+        if (rightSeekPending)
         {
-            strokeTo(col, track);
+            if (e.getDistanceFromDragStart() < 4) return;
+
+            // A right-drag still erases, as before. A short right-click seeks.
+            rightSeekPending = false;
+            pushUndo();
+            dragging = true;
+            eraseDrag = true;
+            lastCol = rightStartCol;
+            lastTrack = rightStartTrack;
+            const auto [col, track] = mapMouse(e);
+            dragStroke(col, track);
+            updateStatus(col, track);
             return;
         }
-        const int steps = std::max(1, std::abs(col - fromCol));
-        const int dir = col >= fromCol ? 1 : -1;
-        for (int i = 1; i <= steps; ++i)
-        {
-            const int c = fromCol + dir * i;
-            const float t = fromTrack + (track - fromTrack) * ((float)i / (float)steps);
-            strokeTo(c, t);
-        }
+
+        if (!dragging) return;
+        const auto [col, track] = mapMouse(e);
+        dragStroke(col, track);
         updateStatus(col, track);
     }
 
-    void mouseUp(const juce::MouseEvent&) override
+    void mouseUp(const juce::MouseEvent& e) override
     {
+        if (rightSeekPending)
+        {
+            rightSeekPending = false;
+            const int w = width;
+            if (w > 0)
+            {
+                const float z = std::max(0.01f, _zoom);
+                const float position01 = juce::jlimit(
+                    0.0f, 1.0f, (float)e.x / (z * (float)w));
+                owner.seekToScanPosition(position01);
+
+                const auto [col, track] = mapMouse(e);
+                updateStatus(col, track);
+            }
+            return;
+        }
+
         if (!dragging) return;
         dragging = false;
         proc.markScoreEdited();
@@ -230,6 +263,26 @@ private:
         const int col = juce::jlimit(0, std::max(0, width - 1), (int)std::floor((float)e.x / z));
         const float y = juce::jlimit(0.0f, 719.0f, (float)e.y / z);
         return { col, 719.0f - y };
+    }
+
+    void dragStroke(int col, float track)
+    {
+        const int fromCol = lastCol;
+        const float fromTrack = lastTrack;
+        if (fromCol < 0)
+        {
+            strokeTo(col, track);
+            return;
+        }
+
+        const int steps = std::max(1, std::abs(col - fromCol));
+        const int dir = col >= fromCol ? 1 : -1;
+        for (int i = 1; i <= steps; ++i)
+        {
+            const int c = fromCol + dir * i;
+            const float t = fromTrack + (track - fromTrack) * ((float)i / (float)steps);
+            strokeTo(c, t);
+        }
     }
 
     void updateStatus(int col, float track)
@@ -318,6 +371,9 @@ private:
     juce::Image cache;
     bool dragging = false;
     bool eraseDrag = false;
+    bool rightSeekPending = false;
+    int rightStartCol = 0;
+    float rightStartTrack = 0.0f;
     int lastCol = -1;
     float lastTrack = 0.0f;
     float playhead = -1.0f;
@@ -367,7 +423,13 @@ public:
             proc.apvts(), ansvst::pid::loop, loopBox);
 
         addSlider("Speed", speed, 12, 196, ansvst::pid::speed);
-        addSlider("Scan Pos", scanPos, 176, 196, ansvst::pid::scanPos);
+        addSlider("Scan Pos", scanPos, 176, 196, ansvst::pid::scanPos, false);
+        scanPos.setRange(0.0, 100.0, 0.01);
+        scanPos.setTextValueSuffix(" %");
+        scanPos.onValueChange = [this]
+        {
+            proc.seekToScanPosition((float)scanPos.getValue() * 0.01f);
+        };
         addSlider("Score Level", scoreLevel, 12, 250, ansvst::pid::scoreGain);
         addSlider("Volume", volume, 176, 250, ansvst::pid::volume);
 
@@ -412,6 +474,15 @@ public:
         addAndMakeVisible(brushHarm);
     }
 
+    void setScanPositionDisplay(float percent)
+    {
+        if (scanPos.isMouseButtonDown() || scanPos.hasKeyboardFocus(true))
+            return;
+
+        if (std::abs(scanPos.getValue() - (double)percent) > 0.005)
+            scanPos.setValue((double)percent, juce::dontSendNotification);
+    }
+
     void resized() override
     {
         const int x0 = 12, x1 = 176, w = 150;
@@ -444,7 +515,8 @@ private:
         addAndMakeVisible(l);
     }
 
-    void addSlider(const juce::String& name, juce::Slider& slider, int x, int y, const char* id)
+    void addSlider(const juce::String& name, juce::Slider& slider, int x, int y,
+                   const char* id, bool attach = true)
     {
         auto* l = new juce::Label();
         l->setText(name, juce::dontSendNotification);
@@ -458,9 +530,10 @@ private:
         slider.setNumDecimalPlacesToDisplay(2);
         slider.setBounds(x, y + 16, 150, 24);
         addAndMakeVisible(slider);
-        sliderAttachments.push_back(
-            std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
-                proc.apvts(), id, slider));
+        if (attach)
+            sliderAttachments.push_back(
+                std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(
+                    proc.apvts(), id, slider));
     }
 
     ANS1964AudioProcessor& proc;
@@ -638,6 +711,12 @@ ANS1964AudioProcessorEditor::ANS1964AudioProcessorEditor(ANS1964AudioProcessor& 
     statusLabel.setColour(juce::Label::textColourId, juce::Colour(0xffb8a98b));
     addAndMakeVisible(statusLabel);
 
+    scanLabel.setFont(juce::Font(11.0f, juce::Font::bold));
+    scanLabel.setColour(juce::Label::textColourId, juce::Colour(0xffe2b866));
+    scanLabel.setJustificationType(juce::Justification::centredRight);
+    scanLabel.setText("Scan 0.00%", juce::dontSendNotification);
+    addAndMakeVisible(scanLabel);
+
     addAndMakeVisible(viewport);
     canvas = std::make_unique<ANS1964ScoreCanvas>(proc, *this);
     viewport.setViewedComponent(canvas.get(), false);
@@ -695,6 +774,7 @@ void ANS1964AudioProcessorEditor::resized()
     put(fitButton, 44);
 
     auto bottom = b.removeFromBottom(24).reduced(8, 3);
+    scanLabel.setBounds(bottom.removeFromRight(190));
     statusLabel.setBounds(bottom);
 
     auto sidebar = b.removeFromRight(360).reduced(4, 0);
@@ -736,6 +816,22 @@ void ANS1964AudioProcessorEditor::refreshCanvasFromProcessor()
 void ANS1964AudioProcessorEditor::setStatus(const juce::String& text)
 {
     statusLabel.setText(text, juce::dontSendNotification);
+}
+
+void ANS1964AudioProcessorEditor::seekToScanPosition(float position01)
+{
+    position01 = juce::jlimit(0.0f, 1.0f, position01);
+    proc.seekToScanPosition(position01);
+
+    const int width = canvas->getScoreWidth();
+    if (width > 0)
+    {
+        previewPlayhead = position01 * (float)width;
+        canvas->setPlayhead(previewPlayhead);
+        canvas->repaint();
+    }
+    if (editPanel != nullptr)
+        editPanel->setScanPositionDisplay(position01 * 100.0f);
 }
 
 void ANS1964AudioProcessorEditor::notifyLoadError(const juce::String& what)
@@ -897,59 +993,115 @@ void ANS1964AudioProcessorEditor::timerCallback()
     const bool run = proc.apvts().getRawParameterValue(ansvst::pid::run)->load() > 0.5f;
     const bool back = proc.apvts().getRawParameterValue(ansvst::pid::backward)->load() > 0.5f;
     const int width = canvas->getScoreWidth();
+
+    const auto blocks = proc.processBlockCount();
+    const bool audioActive = (blocks != lastProcessBlockCount);
+    lastProcessBlockCount = blocks;
+
     if (width > 0)
     {
         const float speed = proc.apvts().getRawParameterValue(ansvst::pid::speed)->load();
         const float scan = proc.apvts().getRawParameterValue(ansvst::pid::scanPos)->load();
         const int loop = (int)std::lround(proc.apvts().getRawParameterValue(ansvst::pid::loop)->load());
         const float px = (float)std::max(1, canvas->getPxPerMm());
+        const float widthF = (float)width;
 
+        const bool scanChanged = std::abs(scan - lastScanParam) > 1.0e-3f;
+        if (scanChanged)
+        {
+            lastScanParam = scan;
+            if (!run || !audioActive)
+            {
+                previewPlayhead = widthF * juce::jlimit(0.0f, 1.0f, scan * 0.01f);
+                previewDirection = back ? -1.0f : 1.0f;
+            }
+        }
+
+        float position01 = 0.0f;
         if (!run)
         {
-            previewPlayhead = (float)(width - 1) * juce::jlimit(0.0f, 1.0f, scan * 0.01f);
+            if (audioActive)
+                position01 = proc.scorePosition01();
+            else if (wasRunning)
+                position01 = juce::jlimit(0.0f, 1.0f, previewPlayhead / widthF);
+            else
+                position01 = juce::jlimit(0.0f, 1.0f, scan * 0.01f);
+
+            previewPlayhead = position01 * widthF;
             previewDirection = back ? -1.0f : 1.0f;
+
+            if (wasRunning)
+            {
+                const float current = proc.apvts().getRawParameterValue(ansvst::pid::scanPos)->load();
+                if (std::abs(current - position01 * 100.0f) > 0.01f)
+                    proc.seekToScanPosition(position01);
+                lastScanParam = position01 * 100.0f;
+            }
             wasRunning = false;
         }
         else
         {
-            if (!wasRunning)
+            if (audioActive)
             {
-                previewPlayhead = (float)(width - 1) * juce::jlimit(0.0f, 1.0f, scan * 0.01f);
+                position01 = proc.scorePosition01();
+                previewPlayhead = position01 * widthF;
                 previewDirection = back ? -1.0f : 1.0f;
                 wasRunning = true;
                 lastBackward = back;
             }
-            if (back != lastBackward)
-            {
-                previewDirection = back ? -1.0f : 1.0f;
-                lastBackward = back;
-            }
-
-            previewPlayhead += previewDirection * speed * px * dt;
-            if (loop == 0)
-            {
-                previewPlayhead = juce::jlimit(0.0f, (float)(width - 1), previewPlayhead);
-            }
-            else if (loop == 1)
-            {
-                while (previewPlayhead >= (float)width) previewPlayhead -= (float)width;
-                while (previewPlayhead < 0.0f) previewPlayhead += (float)width;
-            }
             else
             {
-                if (previewPlayhead >= (float)(width - 1))
+                if (!wasRunning)
                 {
-                    previewPlayhead = (float)(width - 1);
-                    previewDirection = -1.0f;
+                    previewPlayhead = widthF * juce::jlimit(0.0f, 1.0f, scan * 0.01f);
+                    previewDirection = back ? -1.0f : 1.0f;
+                    wasRunning = true;
+                    lastBackward = back;
                 }
-                else if (previewPlayhead <= 0.0f)
+                if (back != lastBackward)
                 {
-                    previewPlayhead = 0.0f;
-                    previewDirection = 1.0f;
+                    previewDirection = back ? -1.0f : 1.0f;
+                    lastBackward = back;
                 }
+
+                previewPlayhead += previewDirection * speed * px * dt;
+                if (loop == 0)
+                {
+                    previewPlayhead = juce::jlimit(0.0f, widthF, previewPlayhead);
+                }
+                else if (loop == 1)
+                {
+                    while (previewPlayhead >= widthF) previewPlayhead -= widthF;
+                    while (previewPlayhead < 0.0f) previewPlayhead += widthF;
+                }
+                else
+                {
+                    if (previewPlayhead >= widthF)
+                    {
+                        previewPlayhead = widthF;
+                        previewDirection = -1.0f;
+                    }
+                    else if (previewPlayhead <= 0.0f)
+                    {
+                        previewPlayhead = 0.0f;
+                        previewDirection = 1.0f;
+                    }
+                }
+                position01 = juce::jlimit(0.0f, 1.0f, previewPlayhead / widthF);
             }
         }
-        canvas->setPlayhead(previewPlayhead);
+
+        if (editPanel != nullptr)
+            editPanel->setScanPositionDisplay(position01 * 100.0f);
+
+        float duration = proc.scoreDuration();
+        if (duration <= 0.0f)
+            duration = widthF / (px * 24.0f);
+        scanLabel.setText("Scan " + juce::String(position01 * 100.0f, 2) + "%  "
+                              + juce::String(position01 * duration, 2) + " s",
+                          juce::dontSendNotification);
+
+        canvas->setPlayhead(position01 * widthF);
         canvas->repaint();
     }
 }

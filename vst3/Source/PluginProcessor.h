@@ -59,6 +59,12 @@ public:
     int scoreRevision() const { return scoreRevision_.load(); }
     float scorePosition01() const { return engine_.scorePosition01(); }
     float scoreDuration() const { return engine_.scoreDuration(); }
+    juce::uint64 processBlockCount() const
+    {
+        return processBlockCounter_.load(std::memory_order_relaxed);
+    }
+
+    void seekToScanPosition(float position01);
 
     void paintScoreAt(int col, float track, int level, float brushTracks,
                       bool erase, int harmonics);
@@ -83,6 +89,7 @@ private:
     ans64::Engine engine_;
     mutable std::mutex scoreMutex_;
     std::atomic<int> scoreRevision_ { 0 };
+    std::atomic<juce::uint64> processBlockCounter_ { 0 };
     std::atomic<Steinberg::Vst::IComponentHandler*> componentHandler_ { nullptr };
     bool stateScoreLoaded_ = false;
     bool initialScoreSet_ = false;

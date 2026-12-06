@@ -306,7 +306,7 @@ private:
         info.name         = "ANS 1964";
         info.vendor       = "bokontep";
         info.uniqueId     = MPC_FOURCC('B', 'y', 'L', 'm');
-        info.version      = 1102;
+        info.version      = 1103;
         info.isInstrument = true;
         info.numInputs    = 0;
         info.numOutputs   = 2;

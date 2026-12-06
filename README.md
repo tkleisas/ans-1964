@@ -21,9 +21,9 @@ Use the assets on the [latest release](https://github.com/tkleisas/ans-1964/rele
 
 | Asset | What it is |
 |---|---|
-| `ans-1964-1.1.2-mpc.zip` | The MPC plugin folder (`bokontep - VST - ANS 1964`) plus install notes and licenses. |
-| `ans-1964-1.1.2-linux-vst2.zip` | The Linux desktop VST2 build. |
-| `ans-1964-1.1.2-linux-vst3.zip` | The Linux VST3 bundle with the graphical score editor. |
+| `ans-1964-1.1.3-mpc.zip` | The MPC plugin folder (`bokontep - VST - ANS 1964`) plus install notes and licenses. |
+| `ans-1964-1.1.3-linux-vst2.zip` | The Linux desktop VST2 build. |
+| `ans-1964-1.1.3-linux-vst3.zip` | The Linux VST3 bundle with the graphical score editor. |
 
 The MPC plugin must be copied into a folder called exactly `VST2 Plugins` at the
 root of a USB drive, SD card, or the MPC's internal drive. On MPC OS 3.10.1+, enable
@@ -93,7 +93,7 @@ The MPC output folder is
 `plugins/ANS 1964/build/bokontep - VST - ANS 1964/`. The desktop VST2 is under
 `plugins/ANS 1964/build/desktop/`.
 
-The SDK host-simulator validation for v1.1.2 is **19 passed, 0 warnings, 0 failures**
+The SDK host-simulator validation for v1.1.3 is **19 passed, 0 warnings, 0 failures**
 at 44.1 kHz/128 frames and 48 kHz/512 frames.
 
 ### Manual VST3 build
@@ -173,10 +173,11 @@ recordings are not redistributed.
 
 ## Status
 
-v1.1.2: 57 parameters, 6 tabs (SCORE + EDIT sub-tab), 8 programs, ARM32/ARM64 MPC
+v1.1.3: 57 parameters, 6 tabs (SCORE + EDIT sub-tab), 8 programs, ARM32/ARM64 MPC
 builds, on-device XYPad editing with project-state persistence, a desktop score
 editor tool, and a Linux VST3 with a full score-editor GUI, YAWN initial-state/state
-poll integration, and a zenity-backed Linux file picker.
+poll integration, a zenity-backed Linux file picker, a live scan-position readout,
+and right-click seeking on the score.
 
 ## Licence
 
